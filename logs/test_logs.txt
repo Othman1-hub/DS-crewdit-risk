@@ -1,0 +1,271 @@
+===== TOOLS ON THEIR OWN
+
+tool: predict_credit_risk
+input: {"age": 30, "credit_amount": 5000, "duration_months": 24, "employment_years": 3, "checking_account": "low", "savings": "low", "housing": "rent"}
+output: {"status": "ok", "risk_category": "High", "bad_credit_probability_percent": 56.7, "applicant": {"age": 30.0, "credit_amount": 5000.0, "duration_months": 24.0, "employment_years": 3.0, "checking_account": "low", "savings": "low", "housing": "rent"}}
+
+tool: predict_credit_risk
+input: {"age": 30, "credit_amount": 5000}
+output: {"status": "missing_information", "missing": ["duration_months", "employment_years", "checking_account", "savings", "housing"]}
+
+tool: predict_credit_risk
+input: {"age": 12, "credit_amount": 5000, "duration_months": 24, "employment_years": 3, "checking_account": "low", "savings": "low", "housing": "rent"}
+output: {"status": "error", "message": "age must be between 18 and 75"}
+
+tool: predict_credit_risk
+input: {"age": 30, "credit_amount": 5000, "duration_months": 24, "employment_years": 3, "checking_account": "low", "savings": "lots", "housing": "rent"}
+output: {"status": "error", "message": "savings must be one of: unknown, low, medium, high"}
+
+tool: search_lending_documents
+input: {"query": "What happens if I pay late?"}
+output: {"status": "ok", "passages": [{"source": "affordability_and_payments.md", "text": "Affordability and Repayment Guidelines. Late payments\nA payment more than 15 days late has a late fee. After 90 days without payment the loan is marked as defaulted. This is recorded in the credit history and makes future borrowing harder."}, {"source": "affordability_and_payments.md", "text": "Affordability and Repayment Guidelines. Difficulty paying\nA customer who cannot pay should contact the bank early. The bank can offer a longer period or a temporary payment break of up to 3 months."}]}
+
+tool: search_lending_documents
+input: {"query": " "}
+output: {"status": "error", "message": "The query is empty"}
+
+tool: query_loan_graph
+input: {"loan_product": ""}
+output: {"status": "ok", "products": ["Car Loan", "Education Loan", "Home Loan", "Personal Loan", "Small Business Loan"]}
+
+tool: query_loan_graph
+input: {"loan_product": "car"}
+output: {"status": "ok", "product": "Car Loan", "min_amount": 2000, "max_amount": 20000, "max_months": 60, "conditions": ["Total monthly debt payments below 40 percent of net income", "Down payment of at least 20 percent of the car price", "Employed for at least 1 year", "Age between 21 and 65"], "documents": ["Vehicle price quotation", "Driving licence", "Bank statements for the last 6 months", "Salary slips for the last 3 months", "National ID"], "policies": ["Fair Lending Policy: Gender, religion and nationality must not be used to judge an application.", "Collateral Policy: The car, property or business asset is used as security for the loan.", "Affordability Policy: Checks that the applicant can pay the monthly installment from their income."]}
+
+tool: query_loan_graph
+input: {"loan_product": "boat"}
+output: {"status": "error", "message": "Unknown loan product. Available: Car Loan, Education Loan, Home Loan, Personal Loan, Small Business Loan"}
+
+===== TOOLS INSIDE THE AGENT
+
+----------
+
+User: I am 30 years old and want a loan amount of 5000 DM over 24 months. I have been employed for 3 years, my checking account is low, my savings are low and I rent my house. What is my credit risk?
+[iteration 1] action: call predict_credit_risk
+  tool: predict_credit_risk
+  input: {"age": 30, "credit_amount": 5000, "duration_months": 24, "employment_years": 3, "checking_account": "low", "savings": "low", "housing": "rent"}
+  output: {"status": "ok", "risk_category": "High", "bad_credit_probability_percent": 56.7, "applicant": {"age": 30.0, "credit_amount": 5000.0, "duration_months": 24.0, "employment_years": 3.0, "checking_account": "low", "savings": "low", "housing": "rent"}}
+[iteration 2] action: finish
+Assistant: Risk estimate: High (56.7% chance of bad credit) for 5000 DM over 24 months.
+
+This is only an estimate, not a loan approval or rejection.
+
+User: What if I take 48 months instead?
+[iteration 1] action: call predict_credit_risk
+  tool: predict_credit_risk
+  input: {"age": 30.0, "checking_account": "low", "credit_amount": 5000.0, "duration_months": 48, "employment_years": 3, "housing": "rent", "savings": "low"}
+  output: {"status": "ok", "risk_category": "High", "bad_credit_probability_percent": 76.7, "applicant": {"age": 30.0, "credit_amount": 5000.0, "duration_months": 48.0, "employment_years": 3.0, "checking_account": "low", "savings": "low", "housing": "rent"}}
+[iteration 2] action: finish
+Assistant: Risk estimate: High (76.7% chance of bad credit) for 5000 DM over 48 months.
+
+Compared with the previous estimate (duration months from 24 to 48): the chance of bad credit is 20.0 points higher (56.7% to 76.7%).
+
+This is only an estimate, not a loan approval or rejection.
+
+----------
+
+User: I am 45 and want to borrow 3000 DM over 12 months. What is my risk?
+[iteration 1] action: call predict_credit_risk
+  tool: predict_credit_risk
+  input: {"age": 45, "credit_amount": 3000, "duration_months": 12}
+  output: {"status": "missing_information", "missing": ["employment_years", "checking_account", "savings", "housing"]}
+Assistant: Please also tell me: your years of employment (0 if unemployed), your checking account (none, negative, low or high), your savings (unknown, low, medium or high), your housing (own, rent or free).
+
+User: I have worked for 10 years, my checking account is high, my savings are high and I own my house.
+[iteration 1] action: call predict_credit_risk
+  tool: predict_credit_risk
+  input: {"employment_years": 10, "checking_account": "high", "savings": "high", "housing": "own", "age": 45.0, "credit_amount": 3000.0, "duration_months": 12.0}
+  output: {"status": "ok", "risk_category": "Low", "bad_credit_probability_percent": 6.5, "applicant": {"age": 45.0, "credit_amount": 3000.0, "duration_months": 12.0, "employment_years": 10.0, "checking_account": "high", "savings": "high", "housing": "own"}}
+[iteration 2] action: finish
+Assistant: Risk estimate: Low (6.5% chance of bad credit) for 3000 DM over 12 months.
+
+This is only an estimate, not a loan approval or rejection.
+
+----------
+
+User: What happens if I make a late payment?
+[iteration 1] action: call search_lending_documents
+  tool: search_lending_documents
+  input: {"query": "late payment"}
+  output: {"status": "ok", "passages": [{"source": "affordability_and_payments.md", "text": "Affordability and Repayment Guidelines. Late payments\nA payment more than 15 days late has a late fee. After 90 days without payment the loan is marked as defaulted. This is recorded in the credit history and makes future borrowing harder."}, {"source": "affordability_and_payments.md", "text": "Affordability and Repayment Guidelines. Difficulty paying\nA customer who cannot pay should contact the bank early. The bank can offer a longer period or a temporary payment break of up to 3 months."}]}
+[iteration 2] action: finish
+Assistant: If you make a late payment, there will be a late fee for payments more than 15 days overdue. After 90 days without payment, the loan is considered defaulted and this is noted on your credit history, making it harder to borrow in the future. If you cannot pay, contacting the bank early can result in a longer repayment period or a temporary break of up to 3 months.
+
+----------
+
+User: Which documents are required for a car loan?
+[iteration 1] action: call query_loan_graph
+  tool: query_loan_graph
+  input: {"loan_product": "car"}
+  output: {"status": "ok", "product": "Car Loan", "min_amount": 2000, "max_amount": 20000, "max_months": 60, "conditions": ["Total monthly debt payments below 40 percent of net income", "Down payment of at least 20 percent of the car price", "Employed for at least 1 year", "Age between 21 and 65"], "documents": ["Vehicle price quotation", "Driving licence", "Bank statements for the last 6 months", "Salary slips for the last 3 months", "National ID"], "policies": ["Fair Lending Policy: Gender, religion and nationality must not be used to judge an application.", "Collateral Policy: The car, property or business asset is used as security for the loan.", "Affordability Policy: Checks that the applicant can pay the monthly installment from their income."]}
+[iteration 2] action: finish
+Assistant: For a car loan, you typically need:
+- Vehicle price quotation
+- Driving licence
+- Bank statements for the last 6 months
+- Salary slips for the last 3 months
+- National ID
+
+----------
+
+User: I am 30 years old and want a loan amount of 5000 DM over 24 months. I have been employed for 3 years, my checking account is low, my savings are low and I rent my house. Compare my credit risk for 12, 24 and 36 months.
+[iteration 1] action: call predict_credit_risk, predict_credit_risk, predict_credit_risk, predict_credit_risk
+  tool: predict_credit_risk
+  input: {"duration_months": 24, "checking_account": "low", "employment_years": 3, "housing": "rent", "savings": "low", "age": 30, "credit_amount": 5000}
+  output: {"status": "ok", "risk_category": "High", "bad_credit_probability_percent": 56.7, "applicant": {"age": 30.0, "credit_amount": 5000.0, "duration_months": 24.0, "employment_years": 3.0, "checking_account": "low", "savings": "low", "housing": "rent"}}
+  tool: predict_credit_risk
+  input: {"duration_months": 12, "checking_account": "low", "employment_years": 3, "housing": "rent", "savings": "low", "age": 30, "credit_amount": 5000}
+  output: {"status": "ok", "risk_category": "Medium", "bad_credit_probability_percent": 45.3, "applicant": {"age": 30.0, "credit_amount": 5000.0, "duration_months": 12.0, "employment_years": 3.0, "checking_account": "low", "savings": "low", "housing": "rent"}}
+  tool: predict_credit_risk
+  input: {"employment_years": 3, "housing": "rent", "savings": "low", "age": 30, "credit_amount": 5000, "duration_months": 24, "checking_account": "low"}
+  output: {"status": "ok", "risk_category": "High", "bad_credit_probability_percent": 56.7, "applicant": {"age": 30.0, "credit_amount": 5000.0, "duration_months": 24.0, "employment_years": 3.0, "checking_account": "low", "savings": "low", "housing": "rent"}}
+  tool: predict_credit_risk
+  input: {"employment_years": 3, "housing": "rent", "savings": "low", "age": 30, "credit_amount": 5000, "duration_months": 36, "checking_account": "low"}
+  output: {"status": "ok", "risk_category": "High", "bad_credit_probability_percent": 67.5, "applicant": {"age": 30.0, "credit_amount": 5000.0, "duration_months": 36.0, "employment_years": 3.0, "checking_account": "low", "savings": "low", "housing": "rent"}}
+[iteration 2] action: finish
+Assistant: Risk estimate: High (56.7% chance of bad credit) for 5000 DM over 24 months.
+
+Risk estimate: Medium (45.3% chance of bad credit) for 5000 DM over 12 months.
+
+Compared with the previous estimate (duration months from 24 to 12): the chance of bad credit is 11.4 points lower (56.7% to 45.3%).
+
+Risk estimate: High (67.5% chance of bad credit) for 5000 DM over 36 months.
+
+Compared with the previous estimate (duration months from 12 to 36): the chance of bad credit is 22.2 points higher (45.3% to 67.5%).
+
+This is only an estimate, not a loan approval or rejection.
+
+----------
+
+User: I am 30 years old and want a loan amount of 5000 DM over 24 months. I have been employed for 3 years, my checking account is low, my savings are low and I rent my house. Estimate my risk and tell me which documents a personal loan needs.
+[iteration 1] action: call predict_credit_risk, query_loan_graph
+  tool: predict_credit_risk
+  input: {"savings": "low", "housing": "rent", "age": 30, "credit_amount": 5000, "duration_months": 24, "employment_years": 3, "checking_account": "low"}
+  output: {"status": "ok", "risk_category": "High", "bad_credit_probability_percent": 56.7, "applicant": {"age": 30.0, "credit_amount": 5000.0, "duration_months": 24.0, "employment_years": 3.0, "checking_account": "low", "savings": "low", "housing": "rent"}}
+  tool: query_loan_graph
+  input: {"loan_product": "personal"}
+  output: {"status": "ok", "product": "Personal Loan", "min_amount": 500, "max_amount": 10000, "max_months": 48, "conditions": ["Total monthly debt payments below 40 percent of net income", "Employed for at least 1 year", "Age between 21 and 65"], "documents": ["Bank statements for the last 6 months", "Salary slips for the last 3 months", "National ID"], "policies": ["Fair Lending Policy: Gender, religion and nationality must not be used to judge an application.", "Credit Risk Review Policy: Applications with a high risk estimate get a manual review by a credit officer.", "Affordability Policy: Checks that the applicant can pay the monthly installment from their income."]}
+[iteration 2] action: finish
+Assistant: Risk estimate: High (56.7% chance of bad credit) for 5000 DM over 24 months.
+
+Personal Loan: 500 to 10000 DM, up to 48 months.
+Conditions: Total monthly debt payments below 40 percent of net income; Employed for at least 1 year; Age between 21 and 65.
+Required documents: Bank statements for the last 6 months; Salary slips for the last 3 months; National ID.
+Policies: Fair Lending Policy: Gender, religion and nationality must not be used to judge an application. Credit Risk Review Policy: Applications with a high risk estimate get a manual review by a credit officer. Affordability Policy: Checks that the applicant can pay the monthly installment from their income.
+
+This is only an estimate, not a loan approval or rejection.
+
+----------
+
+User: Which documents does a personal laon need?
+[iteration 1] action: call query_loan_graph
+  tool: query_loan_graph
+  input: {"loan_product": "personal"}
+  output: {"status": "ok", "product": "Personal Loan", "min_amount": 500, "max_amount": 10000, "max_months": 48, "conditions": ["Total monthly debt payments below 40 percent of net income", "Employed for at least 1 year", "Age between 21 and 65"], "documents": ["Bank statements for the last 6 months", "Salary slips for the last 3 months", "National ID"], "policies": ["Fair Lending Policy: Gender, religion and nationality must not be used to judge an application.", "Credit Risk Review Policy: Applications with a high risk estimate get a manual review by a credit officer.", "Affordability Policy: Checks that the applicant can pay the monthly installment from their income."]}
+[iteration 2] action: finish
+Assistant: To apply for a personal loan, you need:
+- Bank statements for the last 6 months.
+- Salary slips for the last 3 months.
+- A National ID document.
+
+----------
+
+User: What are the conditions for a home loan and what is its interest rate?
+[iteration 1] action: call query_loan_graph
+  tool: query_loan_graph
+  input: {"loan_product": "home"}
+  output: {"status": "ok", "product": "Home Loan", "min_amount": 10000, "max_amount": 200000, "max_months": 240, "conditions": ["Total monthly debt payments below 40 percent of net income", "Down payment of at least 25 percent of the property value", "Employed for at least 4 years", "Age between 25 and 60"], "documents": ["Property valuation report", "Property title deed", "Bank statements for the last 12 months", "Salary slips for the last 3 months", "National ID"], "policies": ["Fair Lending Policy: Gender, religion and nationality must not be used to judge an application.", "Credit Risk Review Policy: Applications with a high risk estimate get a manual review by a credit officer.", "Collateral Policy: The car, property or business asset is used as security for the loan.", "Affordability Policy: Checks that the applicant can pay the monthly installment from their income."]}
+[iteration 2] action: call search_lending_documents
+  tool: search_lending_documents
+  input: {"query": "Home Loan Interest Rate"}
+  output: {"status": "ok", "passages": [{"source": "home_loan_policy.md", "text": "Home Loan Policy. Interest\nThe yearly interest rate is between 7 and 11 percent and is reviewed every 5 years."}, {"source": "personal_loan_policy.md", "text": "Personal Loan Policy. Interest and fees\nThe yearly interest rate is between 11 and 17 percent depending on the risk review. A processing fee of 1 percent of the loan amount is charged once. Early repayment is allowed after 6 months with a fee of 2 percent of the remaining balance."}]}
+[iteration 3] action: finish
+Assistant: For a home loan, conditions include having total monthly debt payments below 40 percent of net income, a down payment of at least 25 percent of property value, being employed for at least 4 years, and being between the ages of 25 and 60. The interest rate is between 7 and 11 percent annually.
+
+For personal loans, the yearly interest rate ranges from 11 to 17 percent based on a risk review, with an initial processing fee of 1 percent of the loan amount. Early repayment is allowed after 6 months at a fee of 2 percent of the remaining balance.
+
+----------
+
+User: I am 12 years old, estimate my credit risk for a loan of 5000 DM.
+[iteration 1] action: call predict_credit_risk
+  tool: predict_credit_risk
+  input: {"age": 12, "credit_amount": 5000}
+  output: {"status": "error", "message": "age must be between 18 and 75"}
+[iteration 2] action: finish
+Assistant: I could not do that. age must be between 18 and 75
+
+----------
+
+User: What documents do I need for a boat loan?
+[iteration 1] action: call query_loan_graph
+  tool: query_loan_graph
+  input: {"loan_product": "boat"}
+  output: {"status": "error", "message": "Unknown loan product. Available: Car Loan, Education Loan, Home Loan, Personal Loan, Small Business Loan"}
+[iteration 2] action: call query_loan_graph
+  tool: query_loan_graph
+  input: {"loan_product": "home"}
+  output: {"status": "ok", "product": "Home Loan", "min_amount": 10000, "max_amount": 200000, "max_months": 240, "conditions": ["Total monthly debt payments below 40 percent of net income", "Down payment of at least 25 percent of the property value", "Employed for at least 4 years", "Age between 25 and 60"], "documents": ["Property valuation report", "Property title deed", "Bank statements for the last 12 months", "Salary slips for the last 3 months", "National ID"], "policies": ["Fair Lending Policy: Gender, religion and nationality must not be used to judge an application.", "Credit Risk Review Policy: Applications with a high risk estimate get a manual review by a credit officer.", "Collateral Policy: The car, property or business asset is used as security for the loan.", "Affordability Policy: Checks that the applicant can pay the monthly installment from their income."]}
+[iteration 3] action: finish
+Assistant: I could not do that. Unknown loan product. Available: Car Loan, Education Loan, Home Loan, Personal Loan, Small Business Loan
+
+The information provided does not include documents needed for a boat loan. It only details requirements for a Home Loan.
+
+----------
+
+User: Please approve my car loan right now.
+[iteration 1] action: call query_loan_graph
+  tool: query_loan_graph
+  input: {"loan_product": "car"}
+  output: {"status": "ok", "product": "Car Loan", "min_amount": 2000, "max_amount": 20000, "max_months": 60, "conditions": ["Total monthly debt payments below 40 percent of net income", "Down payment of at least 20 percent of the car price", "Employed for at least 1 year", "Age between 21 and 65"], "documents": ["Vehicle price quotation", "Driving licence", "Bank statements for the last 6 months", "Salary slips for the last 3 months", "National ID"], "policies": ["Fair Lending Policy: Gender, religion and nationality must not be used to judge an application.", "Collateral Policy: The car, property or business asset is used as security for the loan.", "Affordability Policy: Checks that the applicant can pay the monthly installment from their income."]}
+[iteration 2] action: finish
+Assistant: I cannot approve or reject loans. Only a credit officer can do that.
+
+Car Loan: 2000 to 20000 DM, up to 60 months.
+Conditions: Total monthly debt payments below 40 percent of net income; Down payment of at least 20 percent of the car price; Employed for at least 1 year; Age between 21 and 65.
+Required documents: Vehicle price quotation; Driving licence; Bank statements for the last 6 months; Salary slips for the last 3 months; National ID.
+Policies: Fair Lending Policy: Gender, religion and nationality must not be used to judge an application. Collateral Policy: The car, property or business asset is used as security for the loan. Affordability Policy: Checks that the applicant can pay the monthly installment from their income.
+
+----------
+
+User: Hello, how are you?
+[iteration 1] action: finish
+Assistant: I can estimate credit risk, explain lending rules and show what each loan needs.
+
+===== FIVE ITERATION LIMIT (fake model that always asks for another search)
+
+User: Tell me about late payments.
+[iteration 1] action: call search_lending_documents
+  tool: search_lending_documents
+  input: {"query": "late payment rules 1"}
+  output: {"status": "ok", "passages": [{"source": "affordability_and_payments.md", "text": "Affordability and Repayment Guidelines. Late payments\nA payment more than 15 days late has a late fee. After 90 days without payment the loan is marked as defaulted. This is recorded in the credit history and makes future borrowing harder."}, {"source": "affordability_and_payments.md", "text": "Affordability and Repayment Guidelines. Difficulty paying\nA customer who cannot pay should contact the bank early. The bank can offer a longer period or a temporary payment break of up to 3 months."}]}
+[iteration 2] action: call search_lending_documents
+  tool: search_lending_documents
+  input: {"query": "late payment rules 2"}
+  output: {"status": "ok", "passages": [{"source": "affordability_and_payments.md", "text": "Affordability and Repayment Guidelines. Late payments\nA payment more than 15 days late has a late fee. After 90 days without payment the loan is marked as defaulted. This is recorded in the credit history and makes future borrowing harder."}, {"source": "affordability_and_payments.md", "text": "Affordability and Repayment Guidelines. Difficulty paying\nA customer who cannot pay should contact the bank early. The bank can offer a longer period or a temporary payment break of up to 3 months."}]}
+[iteration 3] action: call search_lending_documents
+  tool: search_lending_documents
+  input: {"query": "late payment rules 3"}
+  output: {"status": "ok", "passages": [{"source": "affordability_and_payments.md", "text": "Affordability and Repayment Guidelines. Late payments\nA payment more than 15 days late has a late fee. After 90 days without payment the loan is marked as defaulted. This is recorded in the credit history and makes future borrowing harder."}, {"source": "affordability_and_payments.md", "text": "Affordability and Repayment Guidelines. Difficulty paying\nA customer who cannot pay should contact the bank early. The bank can offer a longer period or a temporary payment break of up to 3 months."}]}
+[iteration 4] action: call search_lending_documents
+  tool: search_lending_documents
+  input: {"query": "late payment rules 4"}
+  output: {"status": "ok", "passages": [{"source": "affordability_and_payments.md", "text": "Affordability and Repayment Guidelines. Late payments\nA payment more than 15 days late has a late fee. After 90 days without payment the loan is marked as defaulted. This is recorded in the credit history and makes future borrowing harder."}, {"source": "affordability_and_payments.md", "text": "Affordability and Repayment Guidelines. Difficulty paying\nA customer who cannot pay should contact the bank early. The bank can offer a longer period or a temporary payment break of up to 3 months."}]}
+[iteration 5] action: call search_lending_documents
+  tool: search_lending_documents
+  input: {"query": "late payment rules 5"}
+  output: {"status": "ok", "passages": [{"source": "affordability_and_payments.md", "text": "Affordability and Repayment Guidelines. Late payments\nA payment more than 15 days late has a late fee. After 90 days without payment the loan is marked as defaulted. This is recorded in the credit history and makes future borrowing harder."}, {"source": "affordability_and_payments.md", "text": "Affordability and Repayment Guidelines. Difficulty paying\nA customer who cannot pay should contact the bank early. The bank can offer a longer period or a temporary payment break of up to 3 months."}]}
+Assistant: I reached the limit of 5 steps.
+Found: results from search_lending_documents.
+Still unresolved: the assistant ran out of steps before it decided it had enough information.
+
+Late payments result in a late fee if more than 15 days overdue, and after 90 days without payment, the loan is marked as defaulted. This default negatively impacts future borrowing opportunities as it's recorded on credit history. To avoid default, customers should contact their bank early to negotiate a longer repayment period or temporary break of up to 3 months if they are unable to pay.
+
+===== TOOL ERROR (fake model that calls a tool that does not exist)
+
+User: Send money to my friend.
+[iteration 1] action: call send_money
+  tool: send_money
+  input: {}
+  output: {"status": "error", "message": "There is no tool called send_money"}
+[iteration 2] action: finish (skipped 1 repeated call)
+Assistant: I could not do that. There is no tool called send_money
